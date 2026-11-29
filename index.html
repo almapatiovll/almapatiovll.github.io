@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-28d';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-29a';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2105,7 +2105,7 @@ const ALIASPROV=[
 function aliasProv(nombre){ const k=norm(nombre||''); for(const a of ALIASPROV){ if(a.re.test(k)) return a.n; } return null; }
 function packMult(nombre){ const orig=String(nombre||''); const s=norm(nombre||''); let m;
   if(/barril|brr?l/i.test(s)){ m=s.match(/(\d{2,3})\s*l\b/i); return m?parseInt(m[1]):30; }
-  if(m=s.match(/x\s*(\d{1,3})\b/i)) return parseInt(m[1]);
+  if(m=s.match(/x\s*(\d{1,2})\b(?!\s*(ml|cc|gr?|grs|l|lt|lts|kg|k)\b)/i)) return parseInt(m[1]); // x6, x24 (no 'X 750' ni 'x125g': eso es tamaño, no empaque)
   if(m=orig.match(/\(\s*(\d{1,3})\s*\)/)) return parseInt(m[1]); // empaque entre paréntesis: PET(8) -> 8 (del texto original)
   if(m=orig.match(/pet\s*(\d{1,2})\b/i)) return parseInt(m[1]); // PET8 / PET 8 sin paréntesis
   return null; }
@@ -2250,9 +2250,9 @@ function tSebas(d){
  if(/TOMATE.*(PAREJ|CHONT)/.test(d))return 'FRV052';
  if(/GULUPA/.test(d))return 'BEBS013';
  if(/MARACUYA/.test(d))return 'FRV030';
- if(/\bMORA/.test(d))return 'FRV034';
+ if(/\bMORA\b/.test(d))return 'FRV034';
  if(/MANGO/.test(d))return 'FRV028';
- if(/PI[NÑ]A/.test(d))return /TROZO|CALAD/.test(d)?null:'FRV043';
+ if(/\bPI[NÑ]A\b/.test(d))return /TROZO|CALAD/.test(d)?null:'FRV043';
  if(/CRIOLLA/.test(d))return 'FRV036';
  if(/PASTUSA/.test(d))return 'FRV037';
  if(/FRESA/.test(d))return 'FRV019';
@@ -2278,7 +2278,7 @@ const TPROV=[
 const TALIAS=[
  [/FRYTOL|SUPER\s*FRY/,'ABA004'],[/FRUCO/,'ABA051'],[/SR?IRACHA/,'ABA056'],[/REFISAL/,'ABA049'],
  [/AHUMAR/,'ABA052'],[/COUNTRY\s*RANCH|CONTRY\s*RANCH/,'ABA003'],
- [/PARMESANO.*(ALPINA|RALL)|RALL.*PARMESANO/,'LAC010'],[/FETTUCCIN|FETUCCIN|MONTICELLO/,'ABA023'],
+ [/PARMESANO.*(ALPINA|RALL)|RALL.*PARMESANO/,'LAC010'],[/FETTUCCIN|FETUCCIN|MONTICELLO.*(FETT|PASTA|SPAG|TALLAR)/,'ABA023'],
  [/DIBUFALA|BOCCONCINI/,'LAC004'],
  [/DON\s*SIMON.*(BCO|BLANC|CHARD)|(BCO|BLANC|CHARD).*DON\s*SIMON/,'BEB064'],[/DON\s*SIMON/,'BEB065'],
  [/FLOR DE CANA/,'BEB070'],[/CINZANO.*(SPRITZ|SPIRITZ)|(SPRITZ|SPIRITZ).*CINZANO/,'BEB011'],[/OJO DE TIGRE/,'BEB049'],
@@ -2294,7 +2294,7 @@ const TALIAS=[
  [/AGUA\s*CRISTAL|\bCRISTAL\b/,'BEBS021'], // Gaseosas Lux: Agua Cristal -> Agua Musico
  [/HATSU/,'BEBS002'], // Agua Hatsu = agua genérica (como la de Nacional de Gaseosas) -> Agua insumo
  [/(BRETA|SODA).*(1 ?5|1500|LITRO Y MEDIO)|(1 ?5|1500).*(BRETA|SODA)/,'BEBS018'], // Bretaña/Soda 1.5L -> Soda litro y medio
- [/\bBRETA|\bSODA\b/,'BEBS017'], // Bretaña/Soda por und -> Soda insumo
+ [/\bBRETA|\bSODA\b(?!\s*CAUST)/,'BEBS017'], // Bretaña/Soda por und -> Soda insumo
  [/CHILLON|CHILLIN|PARRILLAD/,'LAC008'], // Queso chillón/parrillado -> Queso para asar
  [/COCA.*ZERO|ZERO.*COCA/,'BEBS009'], // Coca Cola Zero -> Coca Cola Zero
  [/COCA\s*COLA|COCACOLA/,'BEBS008'], // Toda coca de compra es para producción -> Cocacola Producción (litros)
@@ -2319,6 +2319,16 @@ const TALIAS=[
  [/\bLYCH|\bLICH/,'ABA028'],       // lyches importados -> Lychee en lata (kg)
  [/PAN\s*DESAYUNO/,'ABA040'],      // pan desayuno = reemplazo de pan hamburguesa
  [/MAZORCA|ARRACACHA|GUASCA/,'FRV062'], // mazorca/arracacha/guascas = almuerzo personal -> Fruver personal
+ // --- Facturas El Patio SAS jun-nov 2026 (2026-11-29) ---
+ [/CR?E?MA\s+DE\s+LECHE|\bCRMA\b/,'LAC001'],  // crema de leche (antes caia en LECHE)
+ [/JAMON\s*SERRANO/,'CAR015'],     // serrano (Olimpia vende por 100 g: GRM)
+ [/CAMPARI/,'BEB008'],[/POSTA\s*PIZZ?ELL?A/,'BEB035'],[/ZUCCARDI.*(CHARD|BLANC|VIOGN)/,'BEB023'],
+ [/MONTES\s*CLASSIC.*CAB/,'BEB074'],[/LAMBRUSCO.*ROSAT/,'BEB076'],[/CUERVO/,'BEB020'],
+ [/S[IE]R?ENA.*ALBARI|ALBARI.*S[IE]R?ENA/,'BEB088'],  // Baixa Sirena Albariño = Siena Albariño
+ [/NEW\s*DRAFT|BRRL|BARRIL.*CLUB|CLUB.*BARRIL/,'BEB012'], // barril Club Colombia 30 L (Kopps)
+ [/CAFE\s*TOSTAD/,'BEBS006'],     // café tostado Huila/Tolima 2500 g -> Café máquina
+ [/CERDO\s*MOLID|MOLID[AO]\s*(DE\s*)?CERDO/,'CAR003'],[/\bHUESO/,'CAR013'],[/\bSALAMI/,'CAR023'],
+ [/ACEITUNA.*(NEGRA|ENTERA|DESHU)/,'ABA007'],[/\bAREPAS?\b/,'ABA010'],[/OLIVETT?O/,'ABA006'],
  // Aseo/empaque: en Toteat no se discrimina, todo el total va a la cuenta de aseo -> ASEO001
  [/LAVALOZA|\bLOZA\b|VINIPEL|\bPAPEL\b|GARRAFA|SERVILLETA|TOALLA|\bJABON|DETERGENT|\bCLORO\b|LIMPID|DESINFECT|GUANTE|ESCOBA|\bTRAPO|BLANQUEAD|SUPER\s*BLANK|AMBIENTAD|ESPONJA|VARSOL|DESENGRAS|ANTIGRAS|LIMPIAVIDR|\bEMPAQUE|\bEMP\b|ROLLO.*(COCINA|ELITE)|(COCINA|ELITE).*ROLLO/,'ASEO001'],
 ];
@@ -2331,7 +2341,7 @@ function toteatMatch(desc, prov){
  // Tolera singular/plural por stem, pero SIN prefijos (así "AGUA" nunca empareja con "AGUACATE").
  const dsp=d.replace(/ /g,'');
  const stem=t=>t.length>4?t.replace(/S$/,''):t;              // clavos->clavo, tomates->tomate (no acorta <=4)
- const tokMatch=(mt)=>{ if(dsp.indexOf(mt)>=0)return true; const s=stem(mt); return s.length>=4 && s!==mt && dsp.indexOf(s)>=0; };
+ const dw=d.split(' '); const tokMatch=(mt)=>{ if(dw.some(w=>w.startsWith(mt)))return true; if(mt.length>=7 && dsp.indexOf(mt)>=0)return true; const s=stem(mt); return s.length>=4 && s!==mt && dw.some(w=>w.startsWith(s)); };
  let best=null,bl=0;
  for(const m of (TMAE||[])){
    const mtoks=tnorm(m[1]).split(' ').filter(t=>t.length>=4 && t!=='INSUMO');
@@ -2351,7 +2361,7 @@ function tQty(it,m){
  if(usoQ!=null && usoCompatible) return usoQ;
  const esPeso=/KG|KILO|GR|GRAMO/.test(uni)||uni===''; const esUnd=/UND|^UN$|UNIDAD/.test(uni);
  if(base==='UN'||base==='BOT'||base==='PTN'){ if(esPeso && TGRAM[m[0]]) return Math.round(cant*1000/TGRAM[m[0]]); return cant*(bundleMult(it.producto)||1); } // paquete/bolsa/caja x N: multiplica (limón coco 8 pqt x10 = 80)
- if(base==='L'){ if(esUnd){ const pk=presentKg(it.producto); const mult=packMult(it.producto)||1; return pk? +(cant*mult*pk).toFixed(2):cant; } return cant; }
+ if(base==='L'){ if(/barril|brr?l/i.test(norm(it.producto||''))) return cant*(packMult(it.producto)||30); if(esUnd){ const pk=presentKg(it.producto); const mult=packMult(it.producto)||1; return pk? +(cant*mult*pk).toFixed(2):cant; } return cant; }
  if(base==='KG'){ if(esUnd){ const pk=presentKg(it.producto); if(pk) return +(cant*pk).toFixed(2); } return cant; } // kg code facturado por UND con gramaje (lyche 567g, parmesano 2kg, cheddar 907g)
  return cant;
 }
