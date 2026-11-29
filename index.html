@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-28b';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-28c';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1055,13 +1055,18 @@ let COSTIDX=null;
 const MREST=SB_URL+"/rest/v1/insumo_maestro";
 let MAEI={};      // norm(nombre o sinónimo) -> {n,c,b}  (costo canónico del maestro)
 let MAE_ROWS=[];
+let MAE_NAME={};  // norm(nombre o sinónimo) -> nombre canónico (para auto-sync de precios, con o sin costo)
+let MAE_BASE={};  // nombre canónico -> unidad base ('kg'|'l'|'un') (candado de unidad)
 async function cargarMaestro(){
   try{ const r=await fetch(MREST+"?select=nombre,unidad,costo,sinonimos,activo&activo=eq.true",{headers:HDRS}); MAE_ROWS=r.ok?await r.json():[]; }
   catch(e){ MAE_ROWS=[]; return; }
-  MAEI={};
+  MAEI={}; MAE_NAME={}; MAE_BASE={};
   MAE_ROWS.forEach(row=>{
     const nm=String(row.nombre||'').trim(); if(!nm)return;
     let b=uBaseNorm(row.unidad||''); if(!(b==='kg'||b==='l'||b==='un'||b==='g'||b==='ml')) b='un';
+    // mapas para auto-sync factura->maestro (todos los nombres, con o sin costo)
+    MAE_BASE[nm]=b; { const kk=norm(nm); if(kk && !(kk in MAE_NAME)) MAE_NAME[kk]=nm;
+      (Array.isArray(row.sinonimos)?row.sinonimos:[]).forEach(s=>{ const ks=norm(s); if(ks && !(ks in MAE_NAME)) MAE_NAME[ks]=nm; }); }
     const cc=(row.costo!=null)?Number(row.costo):null;
     const hasC=(cc!=null&&isFinite(cc)&&cc>0);
     const o={n:nm.toUpperCase(),c:hasC?cc:0,b:b};
@@ -1073,6 +1078,38 @@ async function cargarMaestro(){
   });
   COSTIDX=null;                 // fuerza rebuild del índice de costos incluyendo el maestro
   try{ llenarInsumosList(); }catch(e){}
+}
+// AUTO-SYNC: al guardar una factura, sube el precio al maestro quedándose con el MÁS ALTO (precio mayor).
+// Candados: (1) solo toca ítems que YA están en el maestro; (2) solo si la unidad base coincide.
+async function syncMaestroDesdeFactura(items){
+  if(!Array.isArray(items)||!items.length) return {upd:0, items:[]};
+  const _f=(typeof factorImp==='function')?factorImp():1;
+  const plan={}; // nombre canónico -> precio landed mayor
+  items.forEach(it=>{
+    if(!it||!String(it.producto||'').trim()) return;
+    // precio landed (con impuestos): precioUso si viene en unidad de uso, si no precioUnit*factorImp
+    let c=null, ub=null;
+    if(it.precioUso!=null && !isNaN(it.precioUso) && Number(it.precioUso)>0){ c=Number(it.precioUso); ub=uBaseNorm(it.unidadUso||it.unidad||''); }
+    else if(it.precioUnit!=null && !isNaN(it.precioUnit) && Number(it.precioUnit)>0){ c=Math.round(Number(it.precioUnit)*_f); ub=uBaseNorm(it.unidad||''); }
+    if(!(c>0)) return;
+    // resolver a un nombre canónico del maestro (nombre/sinónimo o alias confirmado)
+    const k=norm(it.producto); let canon=MAE_NAME[k];
+    if(!canon){ const a=ALIAS[k]; if(a && a.conf && a.dest) canon=MAE_NAME[a.dest]; }
+    if(!canon) return;                                  // candado 1: no está en el maestro -> no tocar (va a "nuevos")
+    const mb=MAE_BASE[canon];                            // candado 2: unidad base debe coincidir
+    if(mb && ub && mb!==ub && !(mb==='un'&&(ub==='un'||ub===''))) return;
+    if(!(canon in plan) || c>plan[canon]) plan[canon]=c;
+  });
+  const changed=[];
+  for(const nombre in plan){
+    const row=MAE_ROWS.find(r=>r.nombre===nombre);
+    const cur=(row&&row.costo!=null)?Number(row.costo):0;
+    if(plan[nombre]>cur){
+      try{ const r=await fetch(MREST+"?nombre=eq."+encodeURIComponent(nombre),{method:"PATCH",headers:Object.assign({},HDRS,{"Prefer":"return=minimal"}),body:JSON.stringify({costo:plan[nombre]})});
+        if(r.ok){ changed.push(nombre+': $'+fmtN(cur)+' -> $'+fmtN(plan[nombre])); if(row)row.costo=plan[nombre]; } }catch(e){}
+    }
+  }
+  return {upd:changed.length, items:changed};
 }
 function costIdx(){ if(COSTIDX)return COSTIDX; COSTIDX={}; try{
   Object.keys(MAEI).forEach(k=>{ if(k)COSTIDX[k]=MAEI[k]; });            // maestro (base, rellena vacíos)
@@ -2578,8 +2615,10 @@ async function guardarFactura(){
       const _f=factorImp();
       const precios=items.filter(it=>it.precioUnit!=null||it.precioUso!=null).map(it=>({insumo:it.producto,proveedor:body.proveedor,unidad:it.unidad,precio:(it.precioUnit!=null?Math.round(it.precioUnit*_f):null),porciones:it.porciones,unidad_uso:it.unidadUso,precio_uso:it.precioUso,fecha:body.fecha,factura_id:fid}));
       if(precios.length){ try{ await fetch(PREST,{method:"POST",headers:Object.assign({},HDRS,{"Prefer":"return=minimal"}),body:JSON.stringify(precios)}); }catch(e){} }
+      // AUTO-SYNC: el precio sube solo al maestro (precio mayor)
+      try{ const sync=await syncMaestroDesdeFactura(items); if(sync.upd){ msg.textContent='✓ Guardada · maestro actualizado ('+sync.upd+' precio'+(sync.upd>1?'s':'')+' al alza)'; } }catch(e){}
     }
-    msg.textContent=factEditId?'✓ Factura actualizada':'✓ Factura guardada';
+    if(!/maestro actualizado/.test(msg.textContent)) msg.textContent=factEditId?'✓ Factura actualizada':'✓ Factura guardada';
     factEditId=null;
     document.getElementById('secRevFact').hidden=true;
     cargarFacturas();
