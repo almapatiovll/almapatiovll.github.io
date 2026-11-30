@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-29c';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-29d';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -741,6 +741,7 @@ function addRow(d){
   $("revList").appendChild(el);
 }
 function calcRow(row,el){
+  if(typeof _rendOK!=='undefined'&&_rendOK){ _rendOK=false; const b=document.getElementById('btnGuardar'); if(b)b.textContent='Guardar producciones'; } // si corrigen un peso, vuelve a revisar
   const box=el.querySelector("[data-calc]");const p=PRODS.find(x=>x.c===row.code);let parts=[];
   if(captura(row.code)==='multi'){
     const cfg=CAP_MULTI[row.code];let tot=0,pz=0;
@@ -783,15 +784,34 @@ function calcRow(row,el){
     return;
   }
   const i=parseFloat(row.pesoI),f=parseFloat(row.pesoF);
-  if(!isNaN(i)&&!isNaN(f)){const merma=i-f,rend=f/i;parts.push(`merma <b>${fmtN(merma)} g</b>`);const cls=rend>=0.95?"ok":(rend>=0.5?"warn":"bad");parts.push(`rendimiento <span class="pill ${cls}">${(rend*100).toFixed(0)}%</span>`);if(p&&p.pct)parts.push(`esperado ~${(p.pct*100).toFixed(0)}%`);}
+  if(!isNaN(i)&&!isNaN(f)){const merma=i-f,rend=f/i;parts.push(`merma <b>${fmtN(merma)} g</b>`);const cls=rend>=0.95?"ok":(rend>=0.5?"warn":"bad");parts.push(`rendimiento <span class="pill ${cls}">${(rend*100).toFixed(0)}%</span>`);if(p&&p.pct)parts.push(`esperado ~${(p.pct*100).toFixed(0)}%`);const al=rendAlerta(rend,row.code,p&&p.n);if(al)parts.push(`<span class="pill bad">⚠ ${al}</span>`);}
   const por=parseFloat(row.porciones);if(!isNaN(f)&&!isNaN(por)&&por>0)parts.push(`${fmtN(f/por,0)} g/porción`);
   if(!row.code)box.innerHTML=`<span class="pill warn">falta elegir la producción</span>`;else box.innerHTML=parts.join(" · ")||"<span class='muted'>sin pesos</span>";
 }
 
+/* === Alerta de rendimiento: compara cada producción con su propia historia === */
+function _med(a){ const b=a.slice().sort((x,y)=>x-y); const m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; }
+function rendHist(code,prep,exceptId){ const k=norm(prep||''); const vals=(saved||[]).filter(r=>r&&r.id!==exceptId&&r.rendimiento!=null&&isFinite(Number(r.rendimiento))&&Number(r.rendimiento)>0&&((code&&r.codigo===code)||(k&&norm(r.preparacion||'')===k))).map(r=>Number(r.rendimiento));
+  if(!vals.length)return null; return {med:_med(vals),n:vals.length,min:Math.min(...vals),max:Math.max(...vals)}; }
+// Devuelve texto de alerta o null. Compara con la mediana de su propia historia (o con el % esperado del maestro si no hay historia).
+// minN: registros previos mínimos (al guardar basta 1; en la tabla de guardadas se piden 2 para no marcar ambos de un par).
+function rendAlerta(rend,code,prep,exceptId,minN){ if(rend==null||!isFinite(rend))return null; minN=minN||1;
+  const h=rendHist(code,prep,exceptId); const pr=(PRODS||[]).find(x=>x.c===code); const tol=(h&&h.n>=2)?0.3:0.4;
+  let base=null,txt='';
+  if(h&&h.n>=minN){ base=h.med; txt=h.n>1?`(${h.n} producciones, entre ${(h.min*100).toFixed(0)}% y ${(h.max*100).toFixed(0)}%)`:'(1 producción anterior)'; }
+  else if(pr&&pr.pct){ base=pr.pct; txt='(esperado del maestro)'; }
+  if(base==null)return null;
+  if(rend<base*(1-tol)||rend>base*(1+tol)) return `${(rend*100).toFixed(0)}% está fuera de lo normal: suele dar ${(base*100).toFixed(0)}% ${txt}. Revisa los pesos o la calidad de lo que llegó`;
+  return null; }
+let _rendOK=false;
 async function guardar(){
   const listos=rev.filter(r=>r.code);
   if(!listos.length){$("guardMsg").textContent="Elige la producción en cada fila antes de guardar.";return;}
-  const btn=$("btnGuardar");btn.disabled=true;btn.innerHTML='<span class="spin"></span> Guardando…';
+  const btn=$("btnGuardar");
+  if(!_rendOK){ const als=[]; listos.forEach(r=>{ if(captura(r.code)==='multi')return; const i=parseFloat(r.pesoI),f=parseFloat(r.pesoF); if(isNaN(i)||isNaN(f)||i<=0)return; const pp=PRODS.find(x=>x.c===r.code)||{}; const al=rendAlerta(f/i,r.code,pp.n); if(al)als.push(`${pp.n||r.code}: ${al}`); });
+    if(als.length){ _rendOK=true; $("guardMsg").innerHTML='⚠ Rendimiento raro, revisa antes de guardar:<br>'+als.map(x=>'· '+x.replace(/[<>&]/g,'')).join('<br>')+'<br><b>Si los pesos están bien, toca otra vez “Guardar de todas formas”.</b>'; btn.textContent='Guardar de todas formas'; return; } }
+  _rendOK=false;
+  btn.disabled=true;btn.innerHTML='<span class="spin"></span> Guardando…';
   const payload=[];
   listos.forEach(r=>{
     if(captura(r.code)==='multi'){
@@ -836,7 +856,7 @@ function renderTable(){
   const rows=filtered(),tb=$("tbody");
   if(!saved.length){tb.innerHTML=`<tr><td colspan="12"><div class="empty" id="emptyRow">Aún no hay producciones. Sube una foto o agrega una fila para empezar.</div></td></tr>`;$("totbar").innerHTML="";return;}
   if(!rows.length){tb.innerHTML=`<tr><td colspan="12"><div class="empty">Nada coincide con el filtro.</div></td></tr>`;}
-  else tb.innerHTML=rows.map(r=>{const rend=r.rendimiento,cls=rend==null?"":(rend>=0.95?"ok":(rend>=0.5?"warn":"bad"));const fe=r.fecha?r.fecha.split("-").reverse().join("/"):"";const prod=norm(r.responsable||'').includes('DAVI');return `<tr style="${prod?'color:#e23a2e':''}" title="${prod?'Agregada por producción':'Agregada por jefe de cocina'}"><td>${fe}</td><td>${r.codigo||""}</td><td>${r.preparacion||""}</td><td class="num">${fmtN(r.recetas)}</td><td class="num">${fmtN(r.peso_inicial)}</td><td class="num">${fmtN(r.peso_final)}</td><td class="num">${fmtN(r.merma)}</td><td class="num">${rend==null?"":`<span class="pill ${cls}">${(rend*100).toFixed(0)}%</span>`}</td><td class="num">${fmtN(r.porciones)}</td><td class="num">${fmtN(r.peso_porcion)}</td><td>${r.responsable||""}</td><td><button class="ghost sm danger" data-del="${r.id}">✕</button></td></tr>`;}).join("");
+  else tb.innerHTML=rows.map(r=>{const rend=r.rendimiento,cls=rend==null?"":(rend>=0.95?"ok":(rend>=0.5?"warn":"bad"));const fe=r.fecha?r.fecha.split("-").reverse().join("/"):"";const prod=norm(r.responsable||'').includes('DAVI');return `<tr style="${prod?'color:#e23a2e':''}" title="${prod?'Agregada por producción':'Agregada por jefe de cocina'}"><td>${fe}</td><td>${r.codigo||""}</td><td>${r.preparacion||""}</td><td class="num">${fmtN(r.recetas)}</td><td class="num">${fmtN(r.peso_inicial)}</td><td class="num">${fmtN(r.peso_final)}</td><td class="num">${fmtN(r.merma)}</td><td class="num">${rend==null?"":(()=>{const al=rendAlerta(Number(rend),r.codigo,r.preparacion,r.id,2);return `<span class="pill ${al?"bad":cls}" ${al?`title="${al.replace(/"/g,"")}"`:""}>${al?"⚠ ":""}${(rend*100).toFixed(0)}%</span>`;})()}</td><td class="num">${fmtN(r.porciones)}</td><td class="num">${fmtN(r.peso_porcion)}</td><td>${r.responsable||""}</td><td><button class="ghost sm danger" data-del="${r.id}">✕</button></td></tr>`;}).join("");
   tb.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await delProd(b.dataset.del);await refresh();}catch(e){b.disabled=false;}});
   const n=rows.length,conRend=rows.filter(r=>r.rendimiento!=null);const prom=conRend.length?conRend.reduce((a,r)=>a+Number(r.rendimiento),0)/conRend.length:null;
   $("totbar").innerHTML=`<span><b>${n}</b> producciones</span>`+(prom!=null?`<span>rendimiento promedio <b>${(prom*100).toFixed(0)}%</b></span>`:"")+`<span style="color:#e23a2e;font-size:.82rem">● rojo = David Reyes (producción)</span>`;
@@ -1124,14 +1144,14 @@ function calcMerma(){
     const rend={}; // norm(preparacion) -> {s:suma, n:conteo}
     (typeof saved!=='undefined'?saved:[]||[]).forEach(r=>{
       const rr=Number(r.rendimiento);
-      if(r&&r.rendimiento!=null && isFinite(rr) && rr>0 && rr<1){ const k=norm(r.preparacion||''); if(!k)return; (rend[k]=rend[k]||{s:0,n:0}); rend[k].s+=rr; rend[k].n++; }
+      if(r&&r.rendimiento!=null && isFinite(rr) && rr>0 && rr<1){ const k=norm(r.preparacion||''); if(!k)return; (rend[k]=rend[k]||{s:0,n:0,v:[]}); rend[k].s+=rr; rend[k].n++; rend[k].v.push(rr); }
     });
     (MAE_ROWS||[]).forEach(row=>{
       const nm=norm(row.nombre||''); if(!nm)return;
       const cands=[nm].concat((Array.isArray(row.sinonimos)?row.sinonimos:[]).map(s=>norm(s)));
       let hit=null;
       for(const c of cands){ if(c && rend[c]){ hit=rend[c]; break; } }
-      if(hit){ const r=hit.s/hit.n; cands.forEach(c=>{ if(c) MERMA[c]=r; }); }
+      if(hit){ let v=hit.v||[]; if(v.length>=3){ const m=_med(v); const f=v.filter(x=>x>=m*0.7&&x<=m*1.3); if(f.length)v=f; } const r=v.length?v.reduce((a,x)=>a+x,0)/v.length:hit.s/hit.n; cands.forEach(c=>{ if(c) MERMA[c]=r; }); } // atípicos (±30% de la mediana) no entran al costo
     });
   }catch(e){}
 }
