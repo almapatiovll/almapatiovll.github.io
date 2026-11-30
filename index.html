@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-29g';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-30a';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1649,12 +1649,20 @@ function renderInv(){
     b.querySelectorAll('.invq').forEach(inp=>inp.addEventListener('input',()=>{
       const it=INV.find(x=>x.id==inp.dataset.id); it.cantidad=(inp.value||'').replace(',','.');
       inp.closest('tr').querySelector('.invval').textContent=(valorItem(it)==null?'':'$'+fmtN(valorItem(it)));
-      totArea(); renderResumen();
+      totArea(); renderResumen(); invAutoSave(it,inp);
     }));
     b.querySelectorAll('.invdel').forEach(x=>x.addEventListener('click',()=>borrarItem(x.dataset.id)));
   }
   totArea(); renderResumen();
 }
+// Autoguardado del conteo en Inventarios: cada cantidad se sube sola 1 s después de escribirla (no depende del botón).
+const INV_PEND=new Set(), INV_T={};
+function invAutoSave(it,inp){ INV_PEND.add(it.id); if(inp)inp.style.borderColor='#e8a05a'; clearTimeout(INV_T[it.id]);
+  INV_T[it.id]=setTimeout(async()=>{ try{ const r=await fetch(IREST+"?id=eq."+it.id,{method:"PATCH",keepalive:true,headers:Object.assign({},HDRS,{"Prefer":"return=minimal"}),
+      body:JSON.stringify({cantidad:(it.cantidad===''||it.cantidad==null?null:Number(it.cantidad)),fecha_conteo:todayISO()})});
+      if(!r.ok)throw 0; INV_PEND.delete(it.id); if(inp)inp.style.borderColor='#3f8f4f'; const m=document.getElementById('invMsg'); if(m&&!INV_PEND.size){ m.textContent='✓ Guardado automático'; setTimeout(()=>{ if(m.textContent==='✓ Guardado automático')m.textContent=''; },2000); }
+    }catch(e){ if(inp)inp.style.borderColor='#c9541f'; const m=document.getElementById('invMsg'); if(m)m.textContent='⚠ Sin conexión: toca "Guardar conteo" cuando vuelva la señal'; } },1000); }
+window.addEventListener('beforeunload',e=>{ if(INV_PEND.size){ e.preventDefault(); e.returnValue=''; } });
 function totArea(){
   let t=0; INV.filter(x=>x.area===areaSel).forEach(it=>{const v=valorItem(it); if(v)t+=v;});
   document.getElementById('invTotArea').textContent='$'+fmtN(t);
@@ -2877,6 +2885,7 @@ async function conteoMode(areaRaw){
         +'<div style="font-size:.78rem;color:#8a7a5a;margin-top:10px">Ej: 500 g = 0.5 kg · 1500 ml = 1.5 L · Usa punto para decimales.</div>'
       +'</div>'
     +'</div>'
+    +'<div id="cqAuto" style="font-size:.82rem;color:#9bc99b;margin:-4px 0 12px;text-align:center">Se guarda solo mientras escribes. Si se cierra la página, al volver a abrir el QR sigue donde ibas.</div>'
     +'<div id="cqItems"><div style="text-align:center;padding:30px;color:#b8988a">Cargando productos…</div></div>'
     +'<button id="cqSave" style="position:fixed;left:16px;right:16px;bottom:14px;max-width:608px;margin:0 auto;display:block;padding:15px;border:none;border-radius:12px;background:linear-gradient(135deg,#e8853a,#c9541f);color:#fff;font-size:1.05rem;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.45)">Guardar conteo</button>'
     +'<div id="cqMsg" style="position:fixed;left:0;right:0;bottom:72px;text-align:center;font-weight:700"></div></div>';
@@ -2890,6 +2899,37 @@ async function conteoMode(areaRaw){
     +'<input type="text" inputmode="decimal" autocomplete="off" data-id="'+it.id+'" data-un="'+esc(it.unidad||'')+'" value="'+(it.cantidad!=null?it.cantidad:'')+'" style="width:92px;padding:11px 8px;text-align:right;border-radius:9px;border:1px solid #5a3a22;background:#1c120a;color:#f3e9df;font-size:1.05rem">'
     +'<span style="font-size:.8rem;color:#8a7a5a;min-width:30px">'+esc(it.unidad||'')+'</span></div>'
     +'<div class="cqWarn" style="display:none;font-size:.78rem;color:#ffb27a;margin-top:5px;text-align:right"></div></div>').join('');
+  // === AUTOGUARDADO (2026-11-30): cada cantidad se sube sola al servidor ~1 s después de escribirla,
+  // y además queda un borrador en el teléfono. Si se cierra la página o se va el internet, no se pierde nada.
+  const hoyC=todayISO(); const DKEY='conteo_'+norm(area)+'_'+hoyC; const NKEY='conteo_nom';
+  const nomInp=document.getElementById('cqNom'); try{ const n0=localStorage.getItem(NKEY); if(n0&&!nomInp.value)nomInp.value=n0; }catch(e){}
+  nomInp.addEventListener('input',()=>{ try{localStorage.setItem(NKEY,nomInp.value.trim());}catch(e){} });
+  let draft={}; try{ draft=JSON.parse(localStorage.getItem(DKEY)||'{}')||{}; }catch(e){ draft={}; }
+  const saveDraft=()=>{ try{ localStorage.setItem(DKEY,JSON.stringify(draft)); }catch(e){} };
+  const pend=new Set(), timers={}; const autoEl=document.getElementById('cqAuto');
+  const setAuto=(t,c)=>{ if(autoEl){ autoEl.textContent=t; autoEl.style.color=c||'#9bc99b'; } };
+  const mark=(inp,st)=>{ inp.style.borderColor=st==='ok'?'#3f8f4f':(st==='err'?'#c9541f':'#e8a05a'); };
+  async function subir(inp,keep){ const id=inp.dataset.id; const v=(inp.value||'').trim().replace(',','.');
+    const body={cantidad:(v===''?null:Number(v)),fecha_conteo:hoyC}; const nm=nomInp.value.trim(); if(nm)body.responsable=nm;
+    try{ const r=await fetch(IREST+"?id=eq."+id,{method:"PATCH",keepalive:!!keep,headers:Object.assign({},HDRS,{"Prefer":"return=minimal"}),body:JSON.stringify(body)});
+      if(!r.ok)throw new Error(r.status); pend.delete(id); mark(inp,'ok');
+      if(!pend.size) setAuto('✓ Todo guardado · '+new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}));
+    }catch(e){ pend.add(id); mark(inp,'err'); setAuto('⚠ Sin conexión: lo escrito queda guardado en este teléfono y se sube cuando vuelva la señal','#ffb27a'); } }
+  const programar=(inp)=>{ const id=inp.dataset.id; pend.add(id); mark(inp,'pend'); setAuto('Guardando…','#e8a05a');
+    clearTimeout(timers[id]); timers[id]=setTimeout(()=>subir(inp),1000); };
+  const flush=(keep)=>{ box.querySelectorAll('input[data-id]').forEach(inp=>{ if(pend.has(inp.dataset.id)){ clearTimeout(timers[inp.dataset.id]); subir(inp,keep); } }); };
+  box.querySelectorAll('input[data-id]').forEach(inp=>{
+    const id=inp.dataset.id;
+    if(draft[id]!=null && String(draft[id])!==String(inp.value)){ inp.value=draft[id]; programar(inp); } // recupera lo que quedó sin subir
+    inp.addEventListener('input',()=>{ draft[id]=inp.value; saveDraft(); programar(inp); });
+    inp.addEventListener('blur',()=>{ if(pend.has(id)){ clearTimeout(timers[id]); subir(inp); } });
+  });
+  if(Object.keys(draft).length) setAuto('↺ Se recuperó lo que habías escrito. Sigue contando.','#7fd99a');
+  window.addEventListener('online',()=>flush(false));
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden')flush(true); });
+  window.addEventListener('pagehide',()=>flush(true));
+  window.addEventListener('beforeunload',e=>{ if(pend.size){ flush(true); e.preventDefault(); e.returnValue=''; } });
+  setInterval(()=>{ if(pend.size&&navigator.onLine!==false)flush(false); },15000);
   // Aviso suave: número grande en insumo de kg/lt casi siempre son gramos/ml.
   // Almacen/bar/parrilla reciben bultos y proteina (hasta ~150kg): umbral alto. Preparaciones: bajo.
   const bulk=/ALMACEN|BAR|PARRILLA/.test(norm(area)); const lim=bulk?300:50;
@@ -2916,6 +2956,7 @@ async function conteoMode(areaRaw){
       try{ const r=await fetch(IREST+"?id=eq."+inp.dataset.id,{method:"PATCH",headers:Object.assign({},HDRS,{"Prefer":"return=minimal"}),
         body:JSON.stringify({cantidad:(v===''||v==null?null:Number(v)),fecha_conteo:hoy,responsable:nom})}); r.ok?okc++:err++; }catch(e){ err++; }
     }
+    if(!err){ try{ localStorage.removeItem(DKEY); }catch(e){} pend.clear(); }
     document.body.innerHTML='<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 20%,#1a3a1a,#0d1f0d 60%,#081008);color:#dff0df;font-family:system-ui,Arial;padding:24px;text-align:center">'
       +'<div><div style="font-size:3rem">✓</div><h1 style="margin:8px 0">Conteo guardado</h1>'
       +'<p style="font-size:1.1rem">'+esc(area)+' · '+okc+' productos</p>'
