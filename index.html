@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-29a';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-29b';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2240,7 +2240,7 @@ async function tLoad(){
   if(TTPL==null){ try{ TTPL=await (await fetch('toteat_template.xml',{cache:'no-store'})).text(); }catch(e){ TTPL=''; } }
 }
 function tcod(c){ return (TMAE||[]).find(m=>m[0]===c)||null; }
-const TGRAM={ CAR006:57.5, CAR017:56.4 }; // g por und (convierte kg->und)
+const TGRAM={ CAR006:64.4, CAR017:56.4 }; // CAR006: 160 chorizos = 10,3 kg (Carlos 2026-11-29) // g por und (convierte kg->und)
 function tSebas(d){
  if(/MANDARIN/.test(d))return 'FRV025';
  if(/\bLIMON/.test(d))return 'FRV026';
