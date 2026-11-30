@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-29f';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-29g';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1074,15 +1074,16 @@ let COSTIDX=null;
 // === Maestro dinámico (insumo_maestro): catálogo único que alimenta recetas, inventario y costos ===
 const MREST=SB_URL+"/rest/v1/insumo_maestro";
 let MAEI={};      // norm(nombre o sinónimo) -> {n,c,b}  (costo canónico del maestro)
-let MAE_ROWS=[];
+let MAE_ROWS=[]; let MAE_TOT={}; // nombre canónico -> código Toteat
 let MAE_NAME={};  // norm(nombre o sinónimo) -> nombre canónico (para auto-sync de precios, con o sin costo)
 let MAE_BASE={};  // nombre canónico -> unidad base ('kg'|'l'|'un') (candado de unidad)
 async function cargarMaestro(){
-  try{ const r=await fetch(MREST+"?select=nombre,unidad,costo,sinonimos,activo&activo=eq.true",{headers:HDRS}); MAE_ROWS=r.ok?await r.json():[]; }
+  try{ const r=await fetch(MREST+"?select=nombre,unidad,costo,sinonimos,activo,codigo_toteat&activo=eq.true",{headers:HDRS}); MAE_ROWS=r.ok?await r.json():[]; }
   catch(e){ MAE_ROWS=[]; return; }
-  MAEI={}; MAE_NAME={}; MAE_BASE={};
+  MAEI={}; MAE_NAME={}; MAE_BASE={}; MAE_TOT={};
   MAE_ROWS.forEach(row=>{
     const nm=String(row.nombre||'').trim(); if(!nm)return;
+    if(row.codigo_toteat) MAE_TOT[nm]=row.codigo_toteat; // código Toteat fijo del insumo (un solo maestro)
     let b=uBaseNorm(row.unidad||''); if(!(b==='kg'||b==='l'||b==='un'||b==='g'||b==='ml')) b='un';
     // mapas para auto-sync factura->maestro (todos los nombres, con o sin costo)
     MAE_BASE[nm]=b; { const kk=norm(nm); if(kk && !(kk in MAE_NAME)) MAE_NAME[kk]=nm;
@@ -2357,6 +2358,8 @@ const TALIAS=[
 function toteatMatch(desc, prov){
  const d=tnorm(desc), p=tnorm(prov);
  for(const r of TPROV){ if(r.re.test(p)){ const c=r.f(d); if(c&&tcod(c))return tcod(c); } }
+ // 1º el maestro: si el producto ya es un insumo (nombre o sinónimo) con código Toteat, ese código manda
+ try{ const nm=(typeof MAE_NAME!=='undefined')?MAE_NAME[norm(desc)]:null; const tc=nm&&MAE_TOT[nm]; if(tc&&tcod(tc))return tcod(tc); }catch(e){}
  for(const a of TALIAS){ if(a[0].test(d)){ const m=tcod(a[1]); if(m)return m; } }
  if(TMAP[d])return TMAP[d];
  // Emparejado por palabras: cada palabra del maestro (ignorando "INSUMO") debe aparecer en la factura.
