@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-30k';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-30l';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2897,13 +2897,15 @@ async function cargarRevision(){
   const porcSet=new Set(); try{ const sal=new Set(); Object.values(CAP_MULTI).forEach(c=>c.salidas.forEach(x=>sal.add(x.code)));
     PRODS.forEach(pp=>{ if(sal.has(pp.c)||GRAMFIJO[pp.c]||norm(pp.u||'')==='PORC'||/CORTES|GUARNICIONES|PROTEINAS/.test(pp.cat||'')) porcSet.add(norm(pp.n)); }); }catch(e){}
   const esPorcion=n=>{ const k=norm(n||''); const c=MAE_NAME[k]; return porcSet.has(k)||(c&&porcSet.has(norm(c))); };
-  const prepSinRec=[], porcFijas=[], sinRend=[], uniRec=[], faltaPeso=[]; const _vistos=new Set();
+  const prepSinRec=[], porcFijas=[], sinRend=[], uniRec=[], faltaPeso=[];
+  // recetas que van ENTERAS dentro de otra receta (ej. 1 receta de chimichurry por cada 6 kg de carne de hamburguesa): no necesitan rendimiento propio
+  const enteraEn=new Set(); try{ recetasAll().forEach(x=>(x.items||[]).forEach(i=>{ const u=norm((i.u!=null?i.u:i.un)||''); if(/^(UN|UND|RECETA)/.test(u)){ const sub=recetaDe(i.i!=null?i.i:i.ing); if(sub)enteraEn.add(norm(sub.n)); } })); }catch(e){} const _vistos=new Set();
   const claseU=u=>{ u=norm(u||''); if(/^(UN|UND|UNID|UNIDAD|PORC|PORCION)/.test(u))return 'cuenta'; if(/^(KG|G|GR|GRS|KILO|L|LT|ML|LITRO)/.test(u))return 'peso'; return ''; };
   (INV||[]).forEach(it=>{ if(it.tipo!=='preparacion')return; const k=norm(it.nombre||''); if(COSTEO_PROD.has(k))return; const r=recetaDe(it.nombre);
     const _rd=r?rendDe(r):null; if(_rd){ const a1=claseU(_rd.u), a2=claseU(it.unidad); if(a1&&a2&&a1!==a2) uniRec.push({it,r:Object.assign({},r,{u:_rd.u})}); }
     if(_vistos.has(k))return; _vistos.add(k);
     if(CORTE_DE[k]){ if(corteCosto(it.nombre,it.unidad)==null) faltaPeso.push(it); return; }
-    if(r){ if(!rendDe(r)) sinRend.push({it,r}); return; }
+    if(r){ if(!rendDe(r)&&!enteraEn.has(norm(r.n))) sinRend.push({it,r}); return; }
     if(esPorcion(it.nombre)) porcFijas.push(it); else prepSinRec.push(it); });
   (INV||[]).forEach(it=>{ if(it.tipo==='preparacion')return; const k=norm(it.nombre||''); if(!k)return;
     const canon=MAE_NAME[k]||null;
