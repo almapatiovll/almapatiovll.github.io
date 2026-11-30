@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-30i';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-30j';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1231,7 +1231,7 @@ function costoItemR(ing,qty,un,seen){
   if(sub){
     const s2=Object.assign({},seen||{}); s2[key]=true;
     const cc=costoRecetaR(sub.items,s2);
-    const rend=Number(sub.rend)||1;
+    const _rd=rendDe(sub); const rend=_rd?_rd.v:1; // manda el rendimiento de las producciones
     const perUnit=cc.tot/rend; // costo por unidad de rinde de la sub-receta
     if(!isFinite(perUnit)||perUnit<=0) return null;
     return Math.round((Number(qty)/uDiv(un))*perUnit);
@@ -1624,7 +1624,18 @@ function renderAreaTabs(){
   });
 }
 // Cortes: salen de cortar un insumo, sin receta. Costo = precio usable del insumo (factura ÷ merma medida)
-const CORTE_DE={'ZANAHORIA RALLADA':'ZANAHORIA','JULIANAS DE ZANAHORIA':'ZANAHORIA','TOMATE CHERRY CORTADO':'TOMATE CHERRY','UCHUVAS CORTADAS':'UCHUVA','QUESO MOZZARELLA PORCIONADO':'QUESO MOZZARELLA BLOQUE','MIX DE LECHUGA':'LECHUGA MORADA Y VERDE'};
+const CORTE_DE={'ZANAHORIA RALLADA':'ZANAHORIA','JULIANAS DE ZANAHORIA':'ZANAHORIA','TOMATE CHERRY CORTADO':'TOMATE CHERRY','UCHUVAS CORTADAS':'UCHUVA','QUESO MOZZARELLA PORCIONADO':'QUESO MOZZARELLA BLOQUE','MIX DE LECHUGA':'LECHUGA MORADA Y VERDE','LECHUGA HAMBURGUESA':{b:'LECHUGA MORADA Y VERDE',g:null},'POLLO PARA CREMA':{b:'POLLO DESMECHADO',g:60}};
+// valor de un corte: por kg/L = precio usable del insumo; por unidad = precio × gramos de una unidad (si no hay peso → null)
+function esCuenta(u){ return /^(UN|UND|UNID|UNIDAD|PORC|PORCION)/.test(norm(u||'')); }
+function corteCosto(nombre,unidad){ const d=CORTE_DE[norm(nombre||'')]; if(!d)return undefined; const base=typeof d==='string'?d:d.b, g=typeof d==='string'?null:d.g;
+  const pb=priceOf(norm(base)); if(!pb||!(pb.c>0))return null; if(esCuenta(unidad)) return g? Math.round(pb.c*g/1000) : null; return Math.round(pb.c); }
+// RENDIMIENTO: manda la producción. Mediana de las producciones guardadas con N° de recetas (kg por receta, o porciones por receta si la receta rinde en unidades)
+let _RP=null,_RPn=-1;
+function rendProd(r){ if(!r)return null; try{ const arr=(typeof saved!=='undefined'&&saved)||[]; if(!_RP||_RPn!==arr.length){ _RP={}; _RPn=arr.length;
+    arr.forEach(x=>{ const n=Number(x.recetas); if(!(n>0))return; const k=norm(x.preparacion||''); const o=_RP[k]=_RP[k]||{kg:[],por:[]}; const g=pesoG(x.peso_final); if(g>0)o.kg.push(g/n/1000); const pc=Number(x.porciones); if(pc>0)o.por.push(pc/n); }); }
+    const o=_RP[norm(r.n)]; if(!o)return null; if(esCuenta(r.u)) return o.por.length?{v:_med(o.por),u:r.u,n:o.por.length}:null; return o.kg.length?{v:_med(o.kg),u:'kg',n:o.kg.length}:null; }catch(e){ return null; } }
+function rendDe(r){ const p=rendProd(r); if(p)return p; const v=Number(r&&r.rend); return v>0?{v,u:r.u,n:0}:null; }
+
 // Lenguaje único: la receta de una preparación se encuentra por su nombre oficial o por cualquier sinónimo del maestro
 function recetaDe(nombre){ const k=norm(nombre||''); if(!k)return null; const recs=recetasAll();
   let r=recs.find(x=>norm(x.n)===k); if(r)return r;
@@ -1636,7 +1647,7 @@ function recetaDe(nombre){ const k=norm(nombre||''); if(!k)return null; const re
 function factorUR(uRec,uInv){ const a=norm(uRec||''), b=norm(uInv||''); const peq=/^(G|GR|GRS|ML)$/, gde=/^(KG|KILO|L|LT|LITRO)/; if(peq.test(a)&&gde.test(b))return 1000; if(gde.test(a)&&peq.test(b))return 0.001; return 1; }
 function engCosto(it){ // costo del motor (precio de compra, SIN merma para inventario físico)
   try{
-    if(it.tipo==='preparacion'){ const r=recetaDe(it.nombre); if(r){ const cc=costoReceta(r.items); const rend=Number(r.rend)||1; const pu=cc.tot/rend*factorUR(r.u,it.unidad); return (isFinite(pu)&&pu>0)?Math.round(pu):null; } const cb=CORTE_DE[norm(it.nombre)]; if(cb){ const pb=priceOf(norm(cb)); return (pb&&pb.c>0)?Math.round(pb.c):null; } return null; } // costo por unidad de rinde (lote ÷ rinde)
+    if(it.tipo==='preparacion'){ const r=recetaDe(it.nombre); if(r){ const cc=costoReceta(r.items); const rd=rendDe(r); const rend=rd?rd.v:1; const pu=cc.tot/rend*factorUR(rd?rd.u:r.u,it.unidad); return (isFinite(pu)&&pu>0)?Math.round(pu):null; } const cc2=corteCosto(it.nombre,it.unidad); if(cc2!==undefined)return cc2; return null; } // costo por unidad de rinde (lote ÷ rinde)
     const p=priceOf(norm(it.nombre)); if(!p||!(p.c>0)) return null;
     return p.merma? Math.round(p.c*p.merma) : p.c; // quita la merma: el stock vale lo que costó comprarlo
   }catch(e){ return null; }
@@ -2886,13 +2897,13 @@ async function cargarRevision(){
   const porcSet=new Set(); try{ const sal=new Set(); Object.values(CAP_MULTI).forEach(c=>c.salidas.forEach(x=>sal.add(x.code)));
     PRODS.forEach(pp=>{ if(sal.has(pp.c)||GRAMFIJO[pp.c]||norm(pp.u||'')==='PORC'||/CORTES|GUARNICIONES|PROTEINAS/.test(pp.cat||'')) porcSet.add(norm(pp.n)); }); }catch(e){}
   const esPorcion=n=>{ const k=norm(n||''); const c=MAE_NAME[k]; return porcSet.has(k)||(c&&porcSet.has(norm(c))); };
-  const prepSinRec=[], porcFijas=[], sinRend=[], uniRec=[]; const _vistos=new Set();
+  const prepSinRec=[], porcFijas=[], sinRend=[], uniRec=[], faltaPeso=[]; const _vistos=new Set();
   const claseU=u=>{ u=norm(u||''); if(/^(UN|UND|UNID|UNIDAD|PORC|PORCION)/.test(u))return 'cuenta'; if(/^(KG|G|GR|GRS|KILO|L|LT|ML|LITRO)/.test(u))return 'peso'; return ''; };
   (INV||[]).forEach(it=>{ if(it.tipo!=='preparacion')return; const k=norm(it.nombre||''); if(COSTEO_PROD.has(k))return; const r=recetaDe(it.nombre);
-    if(r&&Number(r.rend)>0){ const a1=claseU(r.u), a2=claseU(it.unidad); if(a1&&a2&&a1!==a2) uniRec.push({it,r}); }
+    const _rd=r?rendDe(r):null; if(_rd){ const a1=claseU(_rd.u), a2=claseU(it.unidad); if(a1&&a2&&a1!==a2) uniRec.push({it,r:Object.assign({},r,{u:_rd.u})}); }
     if(_vistos.has(k))return; _vistos.add(k);
-    if(CORTE_DE[k])return;
-    if(r){ if(!(Number(r.rend)>0)) sinRend.push({it,r}); return; }
+    if(CORTE_DE[k]){ if(corteCosto(it.nombre,it.unidad)==null) faltaPeso.push(it); return; }
+    if(r){ if(!rendDe(r)) sinRend.push({it,r}); return; }
     if(esPorcion(it.nombre)) porcFijas.push(it); else prepSinRec.push(it); });
   (INV||[]).forEach(it=>{ if(it.tipo==='preparacion')return; const k=norm(it.nombre||''); if(!k)return;
     const canon=MAE_NAME[k]||null;
@@ -2911,19 +2922,20 @@ async function cargarRevision(){
   const chip=(n,t)=>'<span style="display:inline-block;margin:0 8px 6px 0;padding:6px 12px;border-radius:999px;font-weight:700;font-size:.85rem;background:'+(ok(n)?'rgba(76,166,53,.14);color:#2f7a22':'rgba(226,58,46,.12);color:#b3261e')+'">'+(ok(n)?'🟢 ':'🔴 ')+n+' '+t+'</span>';
   const tbl=(head,rows)=>'<div class="tablewrap"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
   const sec=(t,sub,inner)=>'<h3 style="margin:18px 0 4px;font-size:1rem">'+t+'</h3><p class="sub" style="margin:0 0 6px">'+sub+'</p>'+inner;
-  let h='<div style="margin-bottom:6px">'+chip(noEnl.length,'en inventario sin enlazar')+chip(uniDif.length,'con unidad distinta')+chip(sinCos.length,'en inventario sin costo')+chip(dg.sinCostear.length,'recetas con huecos')+chip(prepSinRec.length,'preparaciones sin receta')+chip(sinRend.length,'recetas sin rendimiento')+chip(uniRec.length,'conteos en otra unidad que la receta')+chip(rindeDif.length,'recetas que rinden distinto en producción')+chip(rar.length,'producciones con rendimiento raro (30 días)')+chip(mSin.length,'insumos del maestro sin costo')+'</div>';
+  let h='<div style="margin-bottom:6px">'+chip(noEnl.length,'en inventario sin enlazar')+chip(uniDif.length,'con unidad distinta')+chip(sinCos.length,'en inventario sin costo')+chip(dg.sinCostear.length,'recetas con huecos')+chip(prepSinRec.length,'preparaciones sin receta')+chip(sinRend.length,'recetas sin rendimiento')+chip(uniRec.length,'conteos en otra unidad que la receta')+chip(faltaPeso.length,'porciones sin peso por unidad')+chip(rar.length,'producciones con rendimiento raro (30 días)')+chip(mSin.length,'insumos del maestro sin costo')+'</div>';
   if(noEnl.length) h+=sec('Inventario sin enlazar al maestro','Ese nombre no existe en el maestro: no tiene costo ni código de Toteat. Corrige el nombre o créalo en el maestro.',tbl(['Producto','Área','Unidad','Cantidad'],noEnl.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(it.unidad||'')+'</td><td class="num">'+(it.cantidad??'')+'</td></tr>')));
   if(uniDif.length) h+=sec('Unidad distinta entre inventario y maestro','Se cuenta en una unidad y se costea en otra: el valor del inventario sale mal.',tbl(['Producto','Área','Inventario','Maestro'],uniDif.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(it.unidad||'')+'</td><td>'+escH(it.mu||'')+'</td></tr>')));
   if(sinCos.length) h+=sec('Inventario sin costo','Se cuenta pero vale $0. Falta una factura o el precio en el maestro.',tbl(['Producto','Área','Cantidad'],sinCos.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td class="num">'+(it.cantidad??'')+'</td></tr>')));
   if(prepSinRec.length) h+=sec('Preparaciones sin receta','Se hacen en casa y se cuentan en inventario, pero no tienen receta: su costo queda fijo y no sigue a las facturas.',tbl(['Preparación','Área','Unidad'],prepSinRec.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(it.unidad||'')+'</td></tr>')));
-  if(sinRend.length) h+=sec('Recetas sin rendimiento','La receta no dice cuánto sale (kg, L o unidades): el costo por unidad del inventario sale como si fuera toda la tanda.',tbl(['Receta','Se cuenta en'],sinRend.map(x=>'<tr><td><b>'+escH(x.r.n)+'</b></td><td>'+escH(x.it.unidad||'')+'</td></tr>')));
+  if(sinRend.length) h+=sec('Recetas sin rendimiento','No hay producción guardada con N° de recetas y peso, ni rendimiento escrito: el costo por unidad sale como si fuera toda la tanda.',tbl(['Receta','Se cuenta en'],sinRend.map(x=>'<tr><td><b>'+escH(x.r.n)+'</b></td><td>'+escH(x.it.unidad||'')+'</td></tr>'))+'<p class="sub">Se arregla solo: al guardar una producción con el N° de recetas y el peso final, la app toma ese rendimiento.</p>');
   if(uniRec.length) h+=sec('Se cuenta en otra unidad que la receta','La receta rinde en una unidad (kg, L o unidades) y en el inventario se cuenta en otra: el valor sale mal. Igualar la unidad de conteo o la de la receta.',tbl(['Preparación','Área','Receta rinde en','Inventario cuenta en'],uniRec.map(x=>'<tr><td><b>'+escH(x.it.nombre)+'</b></td><td>'+escH(x.it.area||'')+'</td><td>'+escH(x.r.u||'')+'</td><td>'+escH(x.it.unidad||'')+'</td></tr>')));
-  if(rindeDif.length) h+=sec('Rinde real distinto al de la receta','Lo que se pesa en las producciones no coincide con lo que dice la receta (o la receta no lo dice). El costo por kg usa el de la receta: corregir uno de los dos.',tbl(['Receta','Receta dice','Producción real (por receta)','Producciones'],rindeDif.map(x=>'<tr><td><b>'+escH(x.n)+'</b></td><td>'+(x.dice!=null?fmtN(x.dice,3)+' '+escH(x.u||''):'—')+'</td><td><b>'+fmtN(x.real,2)+' kg</b></td><td class="num">'+x.cnt+'</td></tr>')));
+  if(faltaPeso.length) h+=sec('Porciones sin peso por unidad','Se cuentan por unidad y salen de un insumo, pero falta cuánto pesa una unidad para costearla.',tbl(['Porción','Área','Sale de'],faltaPeso.map(it=>{ const d=CORTE_DE[norm(it.nombre)]; return '<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(typeof d==='string'?d:d.b)+'</td></tr>'; })));
+  if(rindeDif.length) h+='<h3 style="margin:18px 0 4px;font-size:1rem">Rendimientos tomados de producción</h3><p class="sub" style="margin:0 0 6px">El costo usa lo que de verdad sale en las producciones guardadas. Aquí, donde no coincide con lo que dice la receta (para corregir la receta escrita).</p>'+tbl(['Receta','Receta escrita','Producción real (por receta)','Producciones'],rindeDif.map(x=>'<tr><td><b>'+escH(x.n)+'</b></td><td>'+(x.dice!=null?fmtN(x.dice,3)+' '+escH(x.u||''):'—')+'</td><td><b>'+fmtN(x.real,2)+' kg</b></td><td class="num">'+x.cnt+'</td></tr>'));
   if(porcFijas.length) h+='<p class="sub" style="margin-top:12px">Porciones que salen de producción (costo según la última producción guardada): '+porcFijas.map(it=>escH(it.nombre)).join(' · ')+'</p>';
   if(dg.sinCostear.length) h+=sec('Recetas con ingredientes sin costear','El ingrediente no se encuentra o no tiene precio: el plato sale más barato de lo que es.',tbl(['Receta','Falta'],dg.sinCostear.slice(0,60).map(r=>'<tr><td><b>'+escH(r.n)+'</b></td><td>'+(r.problemas||[]).map(p=>escH(p.ing)+' '+diagTag(p.causa)).join(', ')+'</td></tr>')));
   if(rar.length) h+=sec('Producciones con rendimiento raro','Comparadas con su propia historia. Revisa los pesos con quien la hizo.',tbl(['Fecha','Producción','Responsable','Aviso'],rar.map(x=>'<tr><td>'+escH(x.r.fecha||'')+'</td><td><b>'+escH(x.r.preparacion||'')+'</b></td><td>'+escH(x.r.responsable||'')+'</td><td>'+escH(x.al)+'</td></tr>')));
   if(mSin.length) h+=sec('Insumos del maestro sin costo','No hay factura con su precio. Cuando llegue una, el costo se pone solo.','<div class="totbar" style="display:block">'+mSin.map(m=>escH(m.nombre)).join(' · ')+'</div>');
-  if(!noEnl.length&&!uniDif.length&&!sinCos.length&&!dg.sinCostear.length&&!rar.length&&!prepSinRec.length&&!sinRend.length&&!uniRec.length&&!rindeDif.length) h+='<div class="totbar" style="background:rgba(76,166,53,.12);border-color:rgba(76,166,53,.35);margin-top:10px">🟢 Inventario, recetas y producciones cuadran.</div>';
+  if(!noEnl.length&&!uniDif.length&&!sinCos.length&&!dg.sinCostear.length&&!rar.length&&!prepSinRec.length&&!sinRend.length&&!uniRec.length&&!faltaPeso.length) h+='<div class="totbar" style="background:rgba(76,166,53,.12);border-color:rgba(76,166,53,.35);margin-top:10px">🟢 Inventario, recetas y producciones cuadran.</div>';
   h+='<p class="sub" style="margin-top:14px">Las facturas se revisan al cargarlas: cada línea avisa si el precio sube o baja mucho frente a la compra anterior, si la unidad no cuadra o si el producto no está en el maestro.</p>';
   box.innerHTML=h;
 }
