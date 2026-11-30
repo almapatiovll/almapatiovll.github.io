@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-30j';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-30k';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1624,7 +1624,7 @@ function renderAreaTabs(){
   });
 }
 // Cortes: salen de cortar un insumo, sin receta. Costo = precio usable del insumo (factura ÷ merma medida)
-const CORTE_DE={'ZANAHORIA RALLADA':'ZANAHORIA','JULIANAS DE ZANAHORIA':'ZANAHORIA','TOMATE CHERRY CORTADO':'TOMATE CHERRY','UCHUVAS CORTADAS':'UCHUVA','QUESO MOZZARELLA PORCIONADO':'QUESO MOZZARELLA BLOQUE','MIX DE LECHUGA':'LECHUGA MORADA Y VERDE','LECHUGA HAMBURGUESA':{b:'LECHUGA MORADA Y VERDE',g:null},'POLLO PARA CREMA':{b:'POLLO DESMECHADO',g:60}};
+const CORTE_DE={'ZANAHORIA RALLADA':'ZANAHORIA','JULIANAS DE ZANAHORIA':'ZANAHORIA','TOMATE CHERRY CORTADO':'TOMATE CHERRY','UCHUVAS CORTADAS':'UCHUVA','QUESO MOZZARELLA PORCIONADO':'QUESO MOZZARELLA BLOQUE','MIX DE LECHUGA':'LECHUGA MORADA Y VERDE','TOMATE LAMINADO':'TOMATE LARGA VIDA','LECHUGA HAMBURGUESA':{b:'LECHUGA MORADA Y VERDE',g:null},'POLLO PARA CREMA':{b:'POLLO DESMECHADO',g:60}};
 // valor de un corte: por kg/L = precio usable del insumo; por unidad = precio × gramos de una unidad (si no hay peso → null)
 function esCuenta(u){ return /^(UN|UND|UNID|UNIDAD|PORC|PORCION)/.test(norm(u||'')); }
 function corteCosto(nombre,unidad){ const d=CORTE_DE[norm(nombre||'')]; if(!d)return undefined; const base=typeof d==='string'?d:d.b, g=typeof d==='string'?null:d.g;
