@@ -6,7 +6,7 @@
 <title>Alma Patio — Producciones</title>
 <script>
 /* Auto-actualizador: si el servidor tiene una version mas nueva, recarga sin caché (una sola vez por sesión). */
-(function(){var V='2026-11-30c';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
+(function(){var V='2026-11-30e';try{var tried=sessionStorage.getItem('ap_ver_try')||'';fetch('appver.txt?x='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():null;}).then(function(t){if(!t)return;t=t.trim();if(t&&t!==V&&tried!==t){sessionStorage.setItem('ap_ver_try',t);location.replace(location.pathname+'?v='+encodeURIComponent(t)+'&t='+Date.now());}}).catch(function(){});}catch(e){}})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -226,6 +226,7 @@ tfoot th{background:var(--soft);color:var(--ink);position:static}
       <button class="tab" data-panel="inventario"><span class="ic">📦</span>Inventarios</button>
       <button class="tab" data-panel="facturas"><span class="ic">🧾</span>Facturas</button>
       <button class="tab" data-panel="tablero"><span class="ic">📊</span>Tablero</button>
+      <button class="tab" data-panel="revision"><span class="ic">🔎</span>Revisión</button>
     </nav>
   </aside>
   <main class="main">
@@ -486,6 +487,7 @@ tfoot th{background:var(--soft);color:var(--ink);position:static}
         <label class="field">N° factura / remisión<input id="fNum" placeholder="opcional"></label>
         <label class="field">Fecha<input id="fFecha" type="date"></label>
       </div>
+      <div id="factAlertBox" style="margin-top:12px"></div>
       <div class="tablewrap" style="margin-top:12px"><table>
         <thead><tr><th>Producto</th><th class="num">Cant.</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Cant. que llegó (uso)</th><th class="num">$ / unidad uso</th><th class="num">Total</th><th></th></tr></thead>
         <tbody id="factItems"></tbody>
@@ -532,6 +534,12 @@ tfoot th{background:var(--soft);color:var(--ink);position:static}
       <div class="totbar" id="provResumen"></div>
       <div id="provList" style="display:flex;flex-direction:column;gap:10px;margin-top:10px"><div class="empty">Cargando…</div></div>
     </section>
+  </div>
+
+  <div id="panel-revision" hidden>
+    <div class="hd" style="margin-bottom:12px"><div><h2 style="margin:0">🔎 Revisión: ¿qué no cuadra?</h2><p class="sub" style="margin:4px 0 0">La app revisa sola el maestro, el inventario, las recetas y las producciones, y muestra aquí lo que hay que arreglar. Si todo está en verde, todo cuadra.</p></div>
+      <button class="ghost sm" id="btnRevActualizar">↻ Revisar de nuevo</button></div>
+    <div id="revBody"><div class="empty">Revisando…</div></div>
   </div>
 
   <div id="panel-tablero" hidden>
@@ -971,6 +979,7 @@ function renderPatacon(){
   }
 }
 async function cargarFactSiVacio(){ if(!FACT.length){ try{ const r=await fetch(FREST+"?select=*&order=fecha.desc,creado_en.desc&limit=500",{headers:HDRS}); FACT=r.ok?await r.json():[]; }catch(e){} } }
+(function(){ const b=document.getElementById('btnRevActualizar'); if(b)b.addEventListener('click',()=>cargarRevision()); })();
 (function(){ const b=document.getElementById('btnRefPatacon'); if(b)b.addEventListener('click',async()=>{ b.textContent='…'; try{ saved=await listProd(); await cargarFactSiVacio(); }catch(e){} renderPatacon(); b.textContent='↻'; }); })();
 function toToteatCSV(){
   const rows=filtered();const pmap={};for(const p of PRODS)pmap[p.c]=p;
@@ -992,13 +1001,15 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   t.classList.add('active');
   const p=t.dataset.panel;
-  const _tt={prod:'Producciones',recetas:'Recetas y costos',inventario:'Inventarios',facturas:'Facturas',tablero:'Tablero'};
+  const _tt={prod:'Producciones',recetas:'Recetas y costos',inventario:'Inventarios',facturas:'Facturas',tablero:'Tablero',revision:'Revisión'};
   {const _pt=document.getElementById('pageTitle'); if(_pt)_pt.textContent=_tt[p]||'';}
   document.getElementById('panel-prod').hidden=(p!=='prod');
   document.getElementById('panel-recetas').hidden=(p!=='recetas');
   document.getElementById('panel-inventario').hidden=(p!=='inventario');
   document.getElementById('panel-facturas').hidden=(p!=='facturas');
   document.getElementById('panel-tablero').hidden=(p!=='tablero');
+  {const _pr=document.getElementById('panel-revision'); if(_pr)_pr.hidden=(p!=='revision');}
+  if(p==='revision') cargarRevision();
   window.scrollTo(0,0);
   if(p==='recetas') cargarRecetas();
   if(p==='inventario') cargarInventario();
@@ -1078,7 +1089,7 @@ let MAE_ROWS=[]; let MAE_TOT={}; // nombre canónico -> código Toteat
 let MAE_NAME={};  // norm(nombre o sinónimo) -> nombre canónico (para auto-sync de precios, con o sin costo)
 let MAE_BASE={};  // nombre canónico -> unidad base ('kg'|'l'|'un') (candado de unidad)
 async function cargarMaestro(){
-  try{ const r=await fetch(MREST+"?select=nombre,unidad,costo,sinonimos,activo,codigo_toteat&activo=eq.true",{headers:HDRS}); MAE_ROWS=r.ok?await r.json():[]; }
+  try{ const r=await fetch(MREST+"?select=codigo,nombre,unidad,costo,sinonimos,activo,codigo_toteat&activo=eq.true",{headers:HDRS}); MAE_ROWS=r.ok?await r.json():[]; }
   catch(e){ MAE_ROWS=[]; return; }
   MAEI={}; MAE_NAME={}; MAE_BASE={}; MAE_TOT={};
   MAE_ROWS.forEach(row=>{
@@ -2190,6 +2201,38 @@ function presentKg(nombre){ const _i=matchIng(nombre); if(_i&&_i.pres) return _i
   if(m=s.match(/\b(\d{3,4})\b/)) return parseFloat(m[1])/1000;
   return null; }
 function esUndCompra(u){ return /^(und|un|u|unidad|unidades|pieza|piezas|pza|pzas|paquete|paq|bolsa|caja)s?\.?$/i.test(String(u||'').trim()) || String(u||'').trim()===''; }
+/* === ALERTAS DE FACTURA (2026-11-30): compara cada línea con la compra anterior / el maestro === */
+const _UB={KG:'kg',LT:'l',UND:'un'}; const _UBTXT={kg:'kg',l:'litros',un:'unidad'};
+function precioAnterior(prod){
+  const k=norm(prod||''); if(!k)return null;
+  const canon=(typeof MAE_NAME!=='undefined'&&MAE_NAME[k])||null; const keys=[k]; if(canon)keys.push(norm(canon));
+  const fFecha=(document.getElementById('fFecha')||{}).value||'';
+  for(const kk of keys){ const f=FACTPX&&FACTPX[kk]; if(f&&f.c>0&&(!fFecha||!f.fecha||f.fecha<fFecha)) return {c:f.c,b:f.b,src:'última compra'+(f.fecha?(' '+f.fecha):'')}; }
+  for(const kk of keys){ const m=MAEI&&MAEI[kk]; if(m&&m.c>0) return {c:m.c,b:m.b,src:'maestro'}; }
+  const b=canon&&MAE_BASE[canon]; return b?{c:null,b,src:'maestro'}:null;
+}
+function alertaLinea(it){
+  const prod=String(it.producto||'').trim(); if(!prod)return null;
+  const k=norm(prod); const enMae=(typeof MAE_NAME!=='undefined'&&MAE_NAME[k])||matchIng(prod);
+  if(!enMae) return {lvl:'warn',t:'No está en el maestro: elígelo de la lista para que quede enlazado'};
+  const uso=it.usoUnidad||''; const ub=_UB[uso]||null; const prev=precioAnterior(prod);
+  if(prev&&prev.b&&ub&&prev.b!==ub&&_UBTXT[prev.b]) return {lvl:'bad',t:'La unidad no cuadra: en el maestro va por '+_UBTXT[prev.b]+' y aquí por '+_UBTXT[ub]+'. Revisa la unidad de uso'};
+  const pu=costoPorciones(it); if(pu==null||!prev||!(prev.c>0))return null;
+  const r=pu/prev.c, pct=Math.round((r-1)*100), ref='$'+fmtN(Math.round(prev.c))+' ('+prev.src+')';
+  if(r>2||r<0.5) return {lvl:'bad',t:(pct>0?'+':'')+pct+'% frente a '+ref+'. Muy raro: revisa cantidad, empaque o unidad'};
+  if(r>1.25) return {lvl:'warn',t:'Sube '+pct+'% frente a '+ref};
+  if(r<0.8) return {lvl:'warn',t:'Baja '+(-pct)+'% frente a '+ref};
+  return null;
+}
+let _factAlertOK=false;
+function pintarAlertasFact(){
+  const box=document.getElementById('factAlertBox'); if(!box)return;
+  let bad=0,warn=0; const rows=document.querySelectorAll('#factItems tr');
+  factRev.forEach((it,i)=>{ const a=alertaLinea(it); it._alerta=a; if(a){ a.lvl==='bad'?bad++:warn++; }
+    const tr=rows[i]; if(!tr)return; let d=tr.querySelector('.factAl'); if(!d){ d=document.createElement('div'); d.className='factAl'; d.style.cssText='font-size:.72rem;margin-top:3px;line-height:1.25'; tr.children[0].appendChild(d); }
+    d.textContent=a?('⚠ '+a.t):''; d.style.color=a?(a.lvl==='bad'?'#c0391f':'#b7791f'):''; });
+  box.innerHTML=(bad||warn)?('<div style="padding:8px 12px;border-radius:8px;font-size:.85rem;background:'+(bad?'#fdecea':'#fff7e0')+';color:'+(bad?'#8a2412':'#6b4a0e')+'">'+(bad?('🔴 '+bad+' línea'+(bad>1?'s':'')+' con algo muy raro (precio o unidad). Revísalas antes de guardar. '):'')+(warn?('🟡 '+warn+' aviso'+(warn>1?'s':'')+' de precio o producto sin enlazar.'):'')+'</div>'):'';
+}
 function renderFactItems(){
   const b=document.getElementById('factItems'); b.innerHTML='';
   factRev.forEach((it,i)=>{
@@ -2227,7 +2270,7 @@ function renderFactItems(){
   b.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',()=>{
     const it=factRev[inp.dataset.i]; it[inp.dataset.k]=inp.value;
     if(['precio','cantidad','total','porc'].includes(inp.dataset.k)){ const pu=costoPorciones(it); const cell=inp.closest('tr').querySelector('.costuso'); const uu=it.usoUnidad||''; if(cell)cell.innerHTML=(pu!=null?('$'+fmtN(pu)+(uu?(' /'+uu.toLowerCase()):'')):'<span class="muted">—</span>'); }
-    factTotal();
+    _factAlertOK=false; factTotal(); pintarAlertasFact();
   }));
   // al cambiar el producto o la unidad de compra, re-detectar la unidad de uso
   b.querySelectorAll('input[data-k="producto"],input[data-k="unidad"]').forEach(inp=>inp.addEventListener('change',()=>{ const it=factRev[inp.dataset.i]; if(inp.dataset.k==='producto'){ it.usoUnidad=null; it._resuelto=false; } renderFactItems(); }));
@@ -2235,6 +2278,7 @@ function renderFactItems(){
   b.querySelectorAll('select[data-k="usoUnidad"]').forEach(sel=>sel.addEventListener('change',()=>{ const it=factRev[sel.dataset.i]; it.usoUnidad=sel.value; if(!sel.value){/*nada*/} else { it.porc=''; } renderFactItems(); }));
   b.querySelectorAll('[data-del]').forEach(x=>x.addEventListener('click',()=>{ factRev.splice(Number(x.dataset.del),1); if(!factRev.length)factRev=[{producto:'',cantidad:'',unidad:'',precio:'',total:''}]; renderFactItems(); }));
   factTotal();
+  pintarAlertasFact();
 }
 function factTotal(){
   const base=sumaBaseFact(); const tot=totalFact();
@@ -2615,6 +2659,10 @@ async function guardarFactura(){
   const msg=document.getElementById('factGuardMsg');
   const prov=document.getElementById('fProv').value.trim();
   if(!prov){ msg.textContent='Ponle el proveedor'; return; }
+  try{ pintarAlertasFact(); }catch(e){}
+  const _malas=factRev.filter(it=>it._alerta&&it._alerta.lvl==='bad');
+  if(_malas.length && !_factAlertOK){ _factAlertOK=true; msg.textContent='⚠ Hay '+_malas.length+' línea(s) con precio o unidad muy raros (en rojo). Revísalas; si están bien, toca Guardar otra vez.'; return; }
+  _factAlertOK=false;
   const items=factRev.filter(it=>String(it.producto||'').trim()).map(it=>{
     const pu=costoPorciones(it);
     const uso=it.usoUnidad||usoDe(it.producto)||'';
@@ -2806,11 +2854,49 @@ function sesionRol(){ try{return sessionStorage.getItem('alma_rol')||'admin';}ca
 function sesionPerms(){ try{return JSON.parse(sessionStorage.getItem('alma_perms')||'[]');}catch(e){return [];} }
 function esAdmin(){ return sesionRol()==='admin'; }
 function can(k){ return esAdmin() || sesionPerms().indexOf(k)>=0; }
+/* === REVISIÓN (2026-11-30): todo lo que no cuadra, en un solo lugar === */
+async function cargarRevision(){
+  const box=document.getElementById('revBody'); if(!box)return; box.innerHTML='<div class="empty">Revisando…</div>';
+  try{ if(!MAE_ROWS||!MAE_ROWS.length) await cargarMaestro(); }catch(e){}
+  try{ if(!REC_DB.length){ const r=await fetch(RREST+"?select=*",{headers:HDRS}); REC_DB=r.ok?await r.json():[]; } }catch(e){}
+  try{ if(!saved||!saved.length) saved=await listProd(); }catch(e){}
+  try{ const r=await fetch(IREST+"?select=*&order=area.asc,nombre.asc",{headers:HDRS}); INV=r.ok?await r.json():INV; }catch(e){}
+  const bU=u=>{ const b=uBaseNorm(u||''); return (b==='porc'||b==='porcion')?'un':b; };
+  // A) inventario
+  const noEnl=[],uniDif=[],sinCos=[];
+  (INV||[]).forEach(it=>{ if(it.tipo==='preparacion')return; const k=norm(it.nombre||''); if(!k)return;
+    const canon=MAE_NAME[k]||null;
+    if(!canon && !matchIng(it.nombre)){ noEnl.push(it); return; }
+    const mb=canon?MAE_BASE[canon]:null; const ib=bU(it.unidad);
+    if(mb && ib && bU(mb)!==ib) uniDif.push(Object.assign({mu:mb},it));
+    const c=costoDe(it); if(!(c>0)) sinCos.push(it); });
+  // B) recetas
+  let dg={sinCostear:[],enCero:[],total:0}; try{ dg=diagDatos(); }catch(e){}
+  // C) producciones con rendimiento raro (últimos 30 días)
+  const lim=new Date(Date.now()-30*864e5).toISOString().slice(0,10); const rar=[];
+  (saved||[]).forEach(r=>{ if(!r||r.rendimiento==null||(r.fecha||'')<lim)return; const al=rendAlerta(Number(r.rendimiento),r.codigo,r.preparacion,r.id,2); if(al)rar.push({r,al}); });
+  // D) maestro sin costo (insumos que se compran)
+  const mSin=(MAE_ROWS||[]).filter(m=>!(Number(m.costo)>0) && !/^(PREP|SAL)-/.test(String(m.codigo||'')));
+  const ok=n=>n===0;
+  const chip=(n,t)=>'<span style="display:inline-block;margin:0 8px 6px 0;padding:6px 12px;border-radius:999px;font-weight:700;font-size:.85rem;background:'+(ok(n)?'rgba(76,166,53,.14);color:#2f7a22':'rgba(226,58,46,.12);color:#b3261e')+'">'+(ok(n)?'🟢 ':'🔴 ')+n+' '+t+'</span>';
+  const tbl=(head,rows)=>'<div class="tablewrap"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+  const sec=(t,sub,inner)=>'<h3 style="margin:18px 0 4px;font-size:1rem">'+t+'</h3><p class="sub" style="margin:0 0 6px">'+sub+'</p>'+inner;
+  let h='<div style="margin-bottom:6px">'+chip(noEnl.length,'en inventario sin enlazar')+chip(uniDif.length,'con unidad distinta')+chip(sinCos.length,'en inventario sin costo')+chip(dg.sinCostear.length,'recetas con huecos')+chip(rar.length,'producciones con rendimiento raro (30 días)')+chip(mSin.length,'insumos del maestro sin costo')+'</div>';
+  if(noEnl.length) h+=sec('Inventario sin enlazar al maestro','Ese nombre no existe en el maestro: no tiene costo ni código de Toteat. Corrige el nombre o créalo en el maestro.',tbl(['Producto','Área','Unidad','Cantidad'],noEnl.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(it.unidad||'')+'</td><td class="num">'+(it.cantidad??'')+'</td></tr>')));
+  if(uniDif.length) h+=sec('Unidad distinta entre inventario y maestro','Se cuenta en una unidad y se costea en otra: el valor del inventario sale mal.',tbl(['Producto','Área','Inventario','Maestro'],uniDif.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td>'+escH(it.unidad||'')+'</td><td>'+escH(it.mu||'')+'</td></tr>')));
+  if(sinCos.length) h+=sec('Inventario sin costo','Se cuenta pero vale $0. Falta una factura o el precio en el maestro.',tbl(['Producto','Área','Cantidad'],sinCos.map(it=>'<tr><td><b>'+escH(it.nombre)+'</b></td><td>'+escH(it.area||'')+'</td><td class="num">'+(it.cantidad??'')+'</td></tr>')));
+  if(dg.sinCostear.length) h+=sec('Recetas con ingredientes sin costear','El ingrediente no se encuentra o no tiene precio: el plato sale más barato de lo que es.',tbl(['Receta','Falta'],dg.sinCostear.slice(0,60).map(r=>'<tr><td><b>'+escH(r.n)+'</b></td><td>'+(r.problemas||[]).map(p=>escH(p.ing)+' '+diagTag(p.causa)).join(', ')+'</td></tr>')));
+  if(rar.length) h+=sec('Producciones con rendimiento raro','Comparadas con su propia historia. Revisa los pesos con quien la hizo.',tbl(['Fecha','Producción','Responsable','Aviso'],rar.map(x=>'<tr><td>'+escH(x.r.fecha||'')+'</td><td><b>'+escH(x.r.preparacion||'')+'</b></td><td>'+escH(x.r.responsable||'')+'</td><td>'+escH(x.al)+'</td></tr>')));
+  if(mSin.length) h+=sec('Insumos del maestro sin costo','No hay factura con su precio. Cuando llegue una, el costo se pone solo.','<div class="totbar" style="display:block">'+mSin.map(m=>escH(m.nombre)).join(' · ')+'</div>');
+  if(!noEnl.length&&!uniDif.length&&!sinCos.length&&!dg.sinCostear.length&&!rar.length) h+='<div class="totbar" style="background:rgba(76,166,53,.12);border-color:rgba(76,166,53,.35);margin-top:10px">🟢 Inventario, recetas y producciones cuadran.</div>';
+  h+='<p class="sub" style="margin-top:14px">Las facturas se revisan al cargarlas: cada línea avisa si el precio sube o baja mucho frente a la compra anterior, si la unidad no cuadra o si el producto no está en el maestro.</p>';
+  box.innerHTML=h;
+}
 function aplicarRol(){
   const admin=esAdmin();
   try{document.body.setAttribute('data-rol',admin?'admin':'user');}catch(e){}
   const tab=(p,ok)=>{const t=document.querySelector('.tab[data-panel="'+p+'"]'); if(t)t.style.display=ok?'':'none';};
-  tab('prod',can('prod')); tab('recetas',can('recetas')); tab('inventario',can('inventario')); tab('facturas',can('facturas')); tab('tablero',can('tablero'));
+  tab('prod',can('prod')); tab('recetas',can('recetas')); tab('inventario',can('inventario')); tab('facturas',can('facturas')); tab('tablero',can('tablero')); tab('revision',can('costos'));
   const bu=document.getElementById('btnUsuarios'); if(bu)bu.style.display=can('usuarios')?'':'none';
   const se=document.getElementById('secEmparejar'); if(se&&!can('costos'))se.hidden=true;
   // si el tab activo quedó oculto, ir al primero visible
